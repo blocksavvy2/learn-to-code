@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Title &amp; Hashtag Generator</title>
+<style>
+  /* Lesson 1: CSS is just rules that style the page.
+     body { ... } means "style the whole page this way". */
+  body { font-family: Arial, sans-serif; max-width: 640px; margin: 40px auto; padding: 0 16px; line-height: 1.5; }
+  h1 { font-size: 26px; }
+  label { display: block; margin-top: 16px; font-weight: bold; }
+  input, select, button { font-size: 16px; padding: 10px; width: 100%; box-sizing: border-box; margin-top: 6px; }
+  button { background: #111; color: #fff; border: none; cursor: pointer; margin-top: 20px; }
+  button:hover { background: #333; }
+  .result { background: #f4f4f4; border-radius: 8px; padding: 16px; margin-top: 20px; }
+  .title-row { display: flex; gap: 8px; align-items: center; margin: 8px 0; }
+  .title-row span { flex: 1; }
+  .copy-btn { width: auto; margin-top: 0; padding: 6px 12px; font-size: 14px; }
+  code { background: #eee; padding: 2px 6px; border-radius: 4px; }
+</style>
+</head>
+<body>
+
+<h1>🎬 Title &amp; Hashtag Generator</h1>
+<p>For OxStick, Oxdubemm and TikTok. Type your video idea, pick a channel, and get titles + hashtags you can copy.</p>
+
+<!-- The form: the user types here. The ids let JavaScript find these boxes. -->
+<label for="topic">Video idea / topic</label>
+<input id="topic" type="text" placeholder="e.g. Stickman tries to cook" value="Stickman tries to cook">
+
+<label for="channel">Channel</label>
+<select id="channel">
+  <option value="oxstick">OxStick — Stickman comedy</option>
+  <option value="oxdubemm">Oxdubemm — GTA VI clips</option>
+  <option value="tiktok">TikTok @bestclip548 — GTA VI clips</option>
+</select>
+
+<button onclick="generate()">Generate titles &amp; hashtags</button>
+
+<div class="result" id="output">
+  <p>Your titles and hashtags will appear here.</p>
+</div>
+
+<script>
+// Lesson 1: JavaScript is a list of instructions the browser runs.
+// A "function" is a named block of instructions we can run again and again.
+
+// These are the base hashtags for each channel.
+// They never change, so we store them once, here.
+const BASE_TAGS = {
+  oxstick: ["#Stickman", "#StickmanFight", "#FunnyAnimation", "#OxStick"],
+  oxdubemm: ["#GTA6", "#GTAVI", "#GTA6Funny", "#GrandTheftAutoVI"],
+  tiktok: ["#GTA6", "#GTAVI", "#GTA6Funny"]
+};
+
+// Turn a topic like "Stickman tries to cook" into a hashtag like "#StickmanCook"
+// 1. split it into words, 2. drop small words, 3. capitalise each word, 4. join them.
+function topicHashtag(topic) {
+  const skip = ["a", "an", "the", "to", "in", "on", "of", "and", "vs"];
+  const words = topic.split(" ")
+    .map(w => w.replace(/[^a-zA-Z0-9]/g, "")) // hashtags can't have - ' etc, so strip them
+    .filter(w => w && !skip.includes(w.toLowerCase()));
+  const joined = words.map(w => w[0].toUpperCase() + w.slice(1)).join("");
+  return joined ? "#" + joined : "";
+}
+
+// Build 5 titles from one topic, using different styles.
+function makeTitles(topic, channel) {
+  const clean = topic.trim().replace(/\.$/, "");
+  if (channel === "oxstick") {
+    return [
+      `${clean} 😂 | Stickman Fight`,
+      `${clean} — It Went So Wrong 😂`,
+      `${clean} — Orange vs Blue 😂 | Funny Animation`,
+      `Orange vs Blue: ${clean} 😂`,
+      `Nobody Expected ${clean} 😂`
+    ];
+  }
+  // GTA channels share the same title style
+  return [
+    `${clean} 😂 | GTA VI Funny Moment`,
+    `${clean} in GTA 6 😂`,
+    `${clean} — You Won't Believe It 😂 | GTA 6`,
+    `${clean} 😂 | GTA VI Funny Glitch`,
+    `Wait For It... ${clean} 😂 | GTA 6`
+  ];
+}
+
+// This runs when the user clicks the Generate button.
+function generate() {
+  const topic = document.getElementById("topic").value.trim();
+  const channel = document.getElementById("channel").value;
+  const output = document.getElementById("output");
+
+  if (!topic) {
+    output.innerHTML = "<p>Please type a video idea first.</p>";
+    return;
+  }
+
+  const titles = makeTitles(topic, channel);
+  const tags = [...BASE_TAGS[channel]];
+  const extra = topicHashtag(topic);
+  if (extra && !tags.includes(extra)) tags.push(extra);
+
+  // Remember these so the Copy buttons can find them by number.
+  // (Putting the text straight inside onclick="..." breaks when a title has quotes in it.)
+  window._lastTitles = titles;
+  window._lastTags = tags.join(" ");
+
+  // Build the HTML to show: one copy button per title, plus the hashtags.
+  let html = "<h2>Titles</h2>";
+  titles.forEach((title, i) => {
+    html += `<div class="title-row"><span>${i + 1}. ${title}</span><button class="copy-btn" onclick="copyTitle(${i})">Copy</button></div>`;
+  });
+  html += `<h2>Hashtags</h2><p><code>${tags.join(" ")}</code></p>`;
+  html += `<button class="copy-btn" onclick="copyTags()">Copy hashtags</button>`;
+  output.innerHTML = html;
+}
+
+// Copy any text to the clipboard, then tell the user it worked.
+function copyText(text) {
+  navigator.clipboard.writeText(text).then(() => alert("Copied: " + text));
+}
+
+// Copy one title, by its number in the list.
+function copyTitle(i) {
+  copyText(window._lastTitles[i]);
+}
+
+// Copy the hashtags from the last generate.
+function copyTags() {
+  copyText(window._lastTags);
+}
+
+// Generate once when the page loads, so the user sees an example straight away.
+generate();
+</script>
+
+</body>
+</html>
