@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Best Time to Post — US Audience</title>
+<style>
+  /* Lesson 2: same simple styling as Lesson 1.
+     body { ... } means "style the whole page this way". */
+  body { font-family: Arial, sans-serif; max-width: 640px; margin: 40px auto; padding: 0 16px; line-height: 1.5; }
+  h1 { font-size: 26px; }
+  label { display: block; margin-top: 16px; font-weight: bold; }
+  input, select, button { font-size: 16px; padding: 10px; width: 100%; box-sizing: border-box; margin-top: 6px; }
+  button { background: #111; color: #fff; border: none; cursor: pointer; margin-top: 20px; }
+  button:hover { background: #333; }
+  .result { background: #f4f4f4; border-radius: 8px; padding: 16px; margin-top: 20px; }
+  .next-time { font-size: 22px; font-weight: bold; }
+  .window-row { display: flex; justify-content: space-between; gap: 8px; padding: 6px 0; border-top: 1px solid #ddd; }
+  .window-row.next { font-weight: bold; }
+  .muted { color: #666; font-size: 13px; }
+  code { background: #eee; padding: 2px 6px; border-radius: 4px; }
+</style>
+</head>
+<body>
+
+<h1>🕐 Best Time to Post — US Audience</h1>
+<p>For OxStick, Oxdubemm and TikTok. Type your clip idea, pick a channel, and get the next best time to post it for viewers in the US — shown in your time (WAT), so you never have to convert it by hand.</p>
+
+<!-- The form: the user types here. The ids let JavaScript find these boxes. -->
+<label for="idea">Clip idea</label>
+<input id="idea" type="text" placeholder="e.g. Grandma Peggy steals a scooter" value="Grandma Peggy steals a scooter">
+
+<label for="channel">Channel</label>
+<select id="channel">
+  <option value="oxstick">OxStick — Stickman comedy</option>
+  <option value="oxdubemm">Oxdubemm — GTA VI clips</option>
+  <option value="tiktok">TikTok @bestclip548 — GTA VI clips</option>
+</select>
+
+<button onclick="findTime()">Find my posting time</button>
+
+<div class="result" id="output">
+  <p>Your next best posting time will appear here.</p>
+</div>
+
+<script>
+// Lesson 2: JavaScript is a list of instructions the browser runs.
+// A "function" is a named block of instructions we can run again and again.
+
+// The two daily windows when a US audience is most online.
+// Times are in New York time, counted as minutes after midnight:
+// 11:00am = 11 * 60 = 660, 2:00pm = 14 * 60 = 840, and so on.
+// These windows come from your own posting plan: 11am-2pm ET and 5pm-9pm ET.
+const WINDOWS = [
+  { label: "Late morning", start: 11 * 60, end: 14 * 60 }, // 11:00am - 2:00pm New York
+  { label: "Evening",      start: 17 * 60, end: 21 * 60 }  // 5:00pm - 9:00pm New York
+];
+
+// The channel names, for showing in the result.
+const CHANNEL_NAMES = {
+  oxstick: "OxStick",
+  oxdubemm: "Oxdubemm",
+  tiktok: "TikTok @bestclip548"
+};
+
+// Read one clock reading (hour and minute) for a given moment in a given time zone.
+// Intl.DateTimeFormat is the browser's built-in clock translator:
+// give it a time zone name, and it tells you what the clock says there.
+function clockReading(when, timeZone) {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone, hour: "numeric", minute: "numeric", hour12: false
+  }).formatToParts(when);
+  let hour = 0, minute = 0;
+  for (const p of parts) {
+    if (p.type === "hour") hour = Number(p.value) % 24; // midnight can read as 24, so wrap it to 0
+    if (p.type === "minute") minute = Number(p.value);
+  }
+  return hour * 60 + minute;
+}
+
+// How many minutes is Lagos ahead of New York, right now?
+// We read the same moment on both clocks and compare them.
+// In November the answer is 360 (6 hours). In the summer it is 300
+// (5 hours), because New York moves its clocks forward and Lagos does not.
+// Working it out from the clocks keeps the tool right all year.
+function minutesWatAheadOfNewYork(when) {
+  const lagos = clockReading(when, "Africa/Lagos");
+  const newYork = clockReading(when, "America/New_York");
+  let diff = lagos - newYork;
+  if (diff > 720) diff -= 1440; // keep the answer between -12 and +12 hours
+  if (diff < -720) diff += 1440;
+  return diff;
+}
+
+// What time is it in New York right now, in minutes after midnight?
+function newYorkMinutesNow(when) {
+  return clockReading(when, "America/New_York");
+}
+
+// Given the time in New York right now (minutes after midnight),
+// find the next good window.
+// Returns the window, which day it falls on (0 = today, 1 = tomorrow),
+// and whether we are inside that window right now.
+function nextWindow(nowMinutes) {
+  for (const w of WINDOWS) {
+    if (nowMinutes < w.start) return { window: w, dayOffset: 0, inside: false };
+    if (nowMinutes < w.end) return { window: w, dayOffset: 0, inside: true };
+  }
+  return { window: WINDOWS[0], dayOffset: 1, inside: false };
+}
+
+// Turn a New York clock time into a Lagos clock time.
+// shift is how many minutes Lagos is ahead (see minutesWatAheadOfNewYork).
+// The answer can roll past midnight, so we also return how many days
+// forward it landed (0 = same day, 1 = next day).
+function toWat(minutesNewYork, shift, dayOffset) {
+  let total = minutesNewYork + shift;
+  let day = dayOffset;
+  if (total >= 1440) { total -= 1440; day += 1; }
+  return { minutes: total, dayOffset: day };
+}
+
+// Turn minutes after midnight into a clock time like "5:00pm".
+function clockTime(minutes) {
+  let h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  const ampm = h >= 12 ? "pm" : "am";
+  h = h % 12;
+  if (h === 0) h = 12;
+  return h + ":" + String(m).padStart(2, "0") + ampm;
+}
+
+// Turn a number of minutes into words like "2 hours 15 minutes" or "45 minutes".
+function formatWait(minutes) {
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  if (h === 0) return m + (m === 1 ? " minute" : " minutes");
+  if (m === 0) return h + (h === 1 ? " hour" : " hours");
+  return h + (h === 1 ? " hour " : " hours ") + m + (m === 1 ? " minute" : " minutes");
+}
+
+// Read the year, month and day for a moment in a time zone, as plain numbers.
+// We need the date as well as the time: a window that starts late in New York
+// can land on the next day in Lagos, so the date must come from New York's
+// calendar, not from "today in Lagos" (which is already a day ahead by then).
+function dateParts(when, timeZone) {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone, year: "numeric", month: "numeric", day: "numeric"
+  }).formatToParts(when);
+  const out = {};
+  for (const p of parts) out[p.type] = Number(p.value);
+  return out; // { year, month, day }
+}
+
+// The Lagos date for a window, as a calendar date at midnight UTC.
+// dayOffset counts from the New York date: 0 = the New York day the window
+// belongs to, 1 = the next day (which already includes rolling past midnight
+// into Lagos time — see toWat). Building the date from year/month/day means
+// month ends are handled for us: day 32 of a month becomes the 1st of the next.
+function watDateObject(when, dayOffset) {
+  const ny = dateParts(when, "America/New_York");
+  return new Date(Date.UTC(ny.year, ny.month - 1, ny.day + dayOffset));
+}
+
+// Today's date in Lagos, as a calendar date at midnight UTC.
+function watTodayObject(when) {
+  const lg = dateParts(when, "Africa/Lagos");
+  return new Date(Date.UTC(lg.year, lg.month - 1, lg.day));
+}
+
+// The date in Lagos for a window, written out in full, e.g. "Sunday 22 November".
+function watDateLabel(when, dayOffset) {
+  return new Intl.DateTimeFormat("en-GB", {
+    timeZone: "UTC", weekday: "long", day: "numeric", month: "long"
+  }).format(watDateObject(when, dayOffset));
+}
+
+// A short day word for the list: "Today", "Tomorrow", or the weekday name.
+// We compare the window's Lagos date with today's Lagos date,
+// so a window that starts tonight in Lagos still says "Today".
+function watDayWord(when, dayOffset) {
+  const diffDays = Math.round((watDateObject(when, dayOffset) - watTodayObject(when)) / 86400000);
+  if (diffDays === 0) return "Today";
+  if (diffDays === 1) return "Tomorrow";
+  return new Intl.DateTimeFormat("en-GB", {
+    timeZone: "UTC", weekday: "long"
+  }).format(watDateObject(when, dayOffset));
+}
+
+// Build the next few good windows after right now, so the user can
+// see what else is coming, not just the single next one.
+// Each entry already holds its New York and Lagos times.
+function upcomingWindows(when) {
+  const nowNY = newYorkMinutesNow(when);
+  const shift = minutesWatAheadOfNewYork(when);
+  const list = [];
+  // Look at today, tomorrow, and the day after, in order.
+  for (let d = 0; d < 3 && list.length < 4; d++) {
+    for (const w of WINDOWS) {
+      const startAbs = d * 1440 + w.start; // minutes after midnight today, in New York
+      const endAbs = d * 1440 + w.end;
+      if (endAbs <= nowNY) continue; // this window is already over, skip it
+      const startWat = toWat(w.start, shift, d);
+      const endWat = toWat(w.end, shift, d);
+      list.push({
+        label: w.label,
+        dayOffset: d,
+        inside: startAbs <= nowNY && nowNY < endAbs,
+        startNY: w.start, endNY: w.end,
+        startWat, endWat
+      });
+    }
+  }
+  return list;
+}
+
+// Keep typed text safe to show on the page: turn <, > and & into
+// harmless characters, so a clip idea can never break the page.
+function escapeHtml(text) {
+  return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
+// This runs when the user clicks the "Find my posting time" button.
+function findTime() {
+  const idea = document.getElementById("idea").value.trim();
+  const channel = document.getElementById("channel").value;
+  const output = document.getElementById("output");
+
+  if (!idea) {
+    output.innerHTML = "<p>Please type a clip idea first.</p>";
+    return;
+  }
+
+  const now = new Date();
+  const shift = minutesWatAheadOfNewYork(now);
+  const windows = upcomingWindows(now);
+  const next = windows[0];
+  const channelName = CHANNEL_NAMES[channel];
+  const safeIdea = escapeHtml(idea);
+
+  // The big answer: the next best time, in WAT, with the New York time beside it.
+  let html = "";
+  const startWatText = clockTime(next.startWat.minutes);
+  const endWatText = clockTime(next.endWat.minutes);
+  const startNYText = clockTime(next.startNY);
+  const endNYText = clockTime(next.endNY);
+
+  if (next.inside) {
+    const left = next.endNY - newYorkMinutesNow(now); // minutes left in this window
+    const endDay = next.endWat.dayOffset === 0 ? "today" : watDateLabel(now, next.endWat.dayOffset);
+    html += `<p>Good news — you are inside a good window right now.</p>`;
+    html += `<p class="next-time">Post “${safeIdea}” on ${channelName} before ${endWatText} WAT ${endDay}.</p>`;
+    html += `<p>That is ${endNYText} in New York, and the window closes in about ${formatWait(left)}.</p>`;
+  } else {
+    // Minutes until the window opens: the gap today, plus whole days ahead.
+    const wait = (next.startNY - newYorkMinutesNow(now)) + next.dayOffset * 1440;
+    const dayText = watDateLabel(now, next.startWat.dayOffset);
+    html += `<p class="next-time">Post “${safeIdea}” on ${channelName} at ${startWatText} – ${endWatText} WAT, ${dayText}.</p>`;
+    html += `<p>That is ${startNYText} – ${endNYText} in New York — in about ${formatWait(wait)}.</p>`;
+  }
+
+  // The next few windows, so the user can pick another time if this one does not suit.
+  html += `<h2>Upcoming good times</h2>`;
+  windows.forEach((w, i) => {
+    const day = watDayWord(now, w.startWat.dayOffset);
+    const mark = w.inside ? " ← happening now" : (i === 0 ? " ← next" : "");
+    html += `<div class="window-row${i === 0 ? " next" : ""}"><span>${day}, ${clockTime(w.startWat.minutes)} – ${clockTime(w.endWat.minutes)} WAT</span><span class="muted">${w.label} · ${clockTime(w.startNY)} – ${clockTime(w.endNY)} New York${mark}</span></div>`;
+  });
+  html += `<p class="muted">Lagos is ${shift / 60} hours ahead of New York right now, so ${clockTime(660)} New York is ${clockTime(toWat(660, shift, 0).minutes)} WAT. Windows are 11am–2pm and 5pm–9pm New York time.</p>`;
+  output.innerHTML = html;
+}
+
+// Run once when the page loads, so the user sees an example straight away.
+findTime();
+</script>
+
+</body>
+</html>
